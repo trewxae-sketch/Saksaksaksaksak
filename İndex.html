@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mini Among Us - Multiplayer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { font-family: Arial, sans-serif; background:#111; color:#fff; text-align:center; }
+    #game { width:300px; height:300px; background:#222; position:relative; margin:10px auto; border-radius:10px; }
+    .player {
+      width:24px; height:24px; position:absolute; border-radius:6px;
+      display:flex; align-items:center; justify-content:center; font-size:12px;
+    }
+    #info { margin:10px; }
+    .controls { margin-top:10px; }
+    .btn {
+      width:60px; height:60px; font-size:24px; margin:5px;
+      border:none; border-radius:10px; background:#444; color:white;
+    }
+  </style>
+</head>
+<body>
+
+<h2>Mini Among Us</h2>
+<div id="info">Oda: <b>oda1</b> | Aktif Oyuncu: <span id="count">0</span>/10</div>
+
+<button onclick="joinGame()">Oyuna Katıl</button>
+<div id="role"></div>
+
+<div id="game"></div>
+
+<div class="controls">
+  <div>
+    <button class="btn" id="up">⬆️</button>
+  </div>
+  <div>
+    <button class="btn" id="left">⬅️</button>
+    <button class="btn" id="right">➡️</button>
+  </div>
+  <div>
+    <button class="btn" id="down">⬇️</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyA49KR-d9hN6QXXcvZ68CfYLpMulad8p50",
+  authDomain: "multiplayer-chat-552f7.firebaseapp.com",
+  databaseURL: "https://multiplayer-chat-552f7-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "multiplayer-chat-552f7",
+  storageBucket: "multiplayer-chat-552f7.firebasestorage.app",
+  messagingSenderId: "658594907764",
+  appId: "1:658594907764:web:18ca661bd9dd9f504df321"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const roomId = 'oda1';
+let playerId = null;
+
+function joinGame() {
+  if (playerId) return;
+
+  const playersRef = db.ref(`rooms/${roomId}/players`);
+
+  playersRef.once('value', snap => {
+    const count = snap.numChildren();
+    if (count >= 10) return alert('Oda dolu!');
+
+    playerId = db.ref().push().key;
+    const isImpostor = Math.random() < 0.25;
+    document.getElementById('role').innerText = isImpostor ? 'ROL: IMPOSTOR' : 'ROL: CREWMATE';
+
+    const playerRef = db.ref(`rooms/${roomId}/players/${playerId}`);
+    playerRef.set({
+      x: 120,
+      y: 120,
+      color: isImpostor ? 'red' : 'cyan'
+    });
+
+    // bağlantı koparsa otomatik sil
+    playerRef.onDisconnect().remove();
+
+    listenPlayers();
+  });
+}
+
+function listenPlayers() {
+  const game = document.getElementById('game');
+  db.ref(`rooms/${roomId}/players`).on('value', snap => {
+    game.innerHTML = '';
+    const players = snap.val() || {};
+    document.getElementById('count').innerText = Object.keys(players).length;
+
+    for (let id in players) {
+      const p = players[id];
+      const div = document.createElement('div');
+      div.className = 'player';
+      div.style.left = p.x + 'px';
+      div.style.top = p.y + 'px';
+      div.style.background = p.color;
+      game.appendChild(div);
+    }
+  });
+}
+
+let moving = false;
+let moveInterval = null;
+
+function startMove(dx, dy) {
+  if (!playerId || moving) return;
+  moving = true;
+  moveInterval = setInterval(() => move(dx, dy), 50);
+}
+
+function stopMove() {
+  moving = false;
+  clearInterval(moveInterval);
+}
+
+function move(dx, dy) {
+  if (!playerId) return;
+  const ref = db.ref(`rooms/${roomId}/players/${playerId}`);
+
+  ref.once('value').then(snap => {
+    const p = snap.val();
+    if (!p) return;
+
+    let x = p.x + dx;
+    let y = p.y + dy;
+
+    x = Math.max(0, Math.min(276, x));
+    y = Math.max(0, Math.min(276, y));
+
+    ref.update({ x, y });
+  });
+}
+
+// Mobil + mouse kontrolleri
+document.getElementById('up').addEventListener('touchstart', () => startMove(0,-4));
+document.getElementById('down').addEventListener('touchstart', () => startMove(0,4));
+document.getElementById('left').addEventListener('touchstart', () => startMove(-4,0));
+document.getElementById('right').addEventListener('touchstart', () => startMove(4,0));
+
+['up','down','left','right'].forEach(id => {
+  document.getElementById(id).addEventListener('touchend', stopMove);
+  document.getElementById(id).addEventListener('mousedown', e => {
+    e.preventDefault();
+    if (id==='up') startMove(0,-4);
+    if (id==='down') startMove(0,4);
+    if (id==='left') startMove(-4,0);
+    if (id==='right') startMove(4,0);
+  });
+  document.getElementById(id).addEventListener('mouseup', stopMove);
+  document.getElementById(id).addEventListener('mouseleave', stopMove);
+});
+
+window.addEventListener('beforeunload', () => {
+  if (playerId) db.ref(`rooms/${roomId}/players/${playerId}`).remove();
+});
+</script>
+
+</body>
+</html>
